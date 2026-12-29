@@ -91,3 +91,6 @@ text{{font-family:'Noto Serif CJK SC','Songti SC',serif;fill:#f2ede6;}}
 </svg>'''
 open('profile.svg','w').write(svg)
 print('ok', len(svg))
+
+for _name,_y,_h in [('hero.svg',0,450),('chronicle.svg',450,430),('works.svg',880,380),('footer.svg',1260,240)]:
+    open(_name,'w').write(svg.replace('width="1000" height="1500" viewBox="0 0 1000 1500"',f'width="1000" height="{_h}" viewBox="0 {_y} 1000 {_h}"'))
