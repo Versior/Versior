@@ -1,4 +1,4 @@
-<p align="center"><img src="./hero.svg" width="100%" alt="Versior" /><img src="./chronicle.svg" width="100%" alt="编年" /><img src="./works.svg" width="100%" alt="成品" /><img src="./footer.svg" width="100%" alt="线头都在这里" /></p>
+<p align="center"><img src="./profile.svg" width="100%" alt="Versior — 这一页是用一根线织的" /></p>
 
 <p align="center">
   <a href="https://github.com/Versior/axoxe">axoxe</a> ·
