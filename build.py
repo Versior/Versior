@@ -1,96 +1,164 @@
-import json, base64, datetime
+"""Regenerate the GitHub profile from the public calendar snapshot."""
 
-from fontTools.ttLib import TTFont
-from fontTools.pens.svgPathPen import SVGPathPen
-_f=TTFont('Pacifico.ttf'); _gs=_f.getGlyphSet(); _cmap=_f.getBestCmap(); _hmtx=_f['hmtx']
-def text_path(txt, size, cx, baseline):
-    scale=size/1000; total=sum(_hmtx[_cmap[ord(ch)]][0] for ch in txt)*scale
-    x=cx-total/2; out=[]
-    for ch in txt:
-        gname=_cmap[ord(ch)]; pen=SVGPathPen(_gs); _gs[gname].draw(pen)
-        out.append(f'<path transform="translate({x:.1f},{baseline}) scale({scale:.4f},{-scale:.4f})" d="{pen.getCommands()}"/>')
-        x+=_hmtx[gname][0]*scale
-    return ''.join(out)
-yarn_path=text_path('Versior',190,500,310)
-data = json.load(open('contrib.json'))
-contribs = data['contributions']
-total = data['total']['lastYear']
-today = datetime.date.today().isoformat()
+import json
+from pathlib import Path
 
-W,H = 1000,1500
-colors = {0:'#2a2f5e',1:'#7a4a8c',2:'#c25e8e',3:'#e87aa5',4:'#ffd7e6'}
-# knitting grid: 53 weeks x 7 days, stitch = V shape
-gx, gy, cw, ch = 70, 640, 16.2, 26
-stitches=[]
-for i,c in enumerate(contribs):
-    col,row = divmod(i,7)
-    x = gx+col*cw; y = gy+row*ch
-    colr = colors[c['level']]
-    stitches.append(f'<path d="M{x:.1f},{y:.1f} l5,14 l5,-14" fill="none" stroke="{colr}" stroke-width="4.5" stroke-linecap="round"/>')
-grid=''.join(stitches)
-months=''.join(f'<text x="{gx+int((m-1)*4.35*cw)}" y="{gy+7*ch+28}" class="small">{m}月</text>' for m in range(1,13))
+from art import EARTH, OBSERVER, PEG
+from motifs import MOTIFS
+from scarf import COLORS, STITCH, scarf
+from yarn import SIGNATURE, TWIST, yarn
 
-projects=[
- ("axoxe","自托管个人时间线。\nMarkdown、媒体、RSS。","Go · Vue 3","#e87aa5"),
- ("Orbit 环听","地球就是调频旋钮。\n转动地球听全球电台。","JavaScript","#7ac7e8"),
- ("edgeever","AI 原生个人知识库。\n即时同步，带原生 MCP。","TypeScript","#a5e87a"),
+
+GITHUB = 'https://github.com/Versior'
+RAW = 'https://raw.githubusercontent.com/Versior/Versior/main'
+PROJECTS = [
+    ('orbit', 'Orbit', '环听 Orbit', '转动地球，', '听远方的电台。'),
+    ('boop', 'Boop', 'Boop', '把文章和照片', '收进自己的博客。'),
+    ('aether', 'Aether-Monitor', '以太 Aether', '在地球上看见', '每台服务器的心跳。'),
 ]
-cards=[]
-for i,(name,desc,lang,colr) in enumerate(projects):
-    x=70+i*300; y=1080
-    lines=''.join(f'<text x="{x+95}" y="{y+52+j*26}" class="desc">{l}</text>' for j,l in enumerate(desc.split('\n')))
-    # knitted swatch
-    sw=''.join(f'<path d="M{x+8+ (k%4)*18},{y+18+(k//4)*24} l6,15 l6,-15" fill="none" stroke="{colr}" stroke-width="5" stroke-linecap="round" opacity="{0.45+0.12*(k%5)}"/>' for k in range(16))
-    cards.append(f'''
-    <g>
-      <rect x="{x+30}" y="{y-22}" width="10" height="34" rx="3" fill="#e8b04a"/>
-      <rect x="{x+210}" y="{y-22}" width="10" height="34" rx="3" fill="#e8b04a"/>
-      {sw}
-      <text x="{x+95}" y="{y+24}" class="proj">{name}</text>
-      {lines}
-      <text x="{x+95}" y="{y+118}" class="lang">{lang}</text>
-    </g>''')
-cards=''.join(cards)
 
-svg=f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">
-<style>
+STYLE = '''<style>
+  text { font-family: "Songti SC", STSong, "Noto Serif CJK SC", "SimSun", serif; fill: #262538; }
+  .muted { fill: #575974; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .heading { font-weight: 900; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #f0edf4; }
+    .muted { fill: #abaec8; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .drift { animation: float 5s ease-in-out infinite; }
+    .glint { animation: pulse 3.2s ease-in-out infinite; }
+    .late { animation-delay: -1.6s; }
+    .peek { animation: peek 8s ease-in-out infinite; }
+    .blink { transform-origin: 0 -32px; animation: blink 5s infinite; }
+  }
+  @keyframes float { 50% { transform: translateY(-6px) rotate(6deg); } }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @keyframes peek { 35%, 50% { transform: rotate(7deg); } 76%, 90% { transform: rotate(-5deg); } }
+  @keyframes blink { 0%, 80%, 84%, 100% { transform: scaleY(1); } 82% { transform: scaleY(.08); } }
+</style>'''
 
-text{{font-family:'Noto Serif CJK SC','Songti SC',serif;fill:#f2ede6;}}
-.yarn{{fill:#d92b2b;stroke:#ff9a8a;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:14 5;animation:flow 3s linear infinite;}}
-.yarn2{{fill:none;stroke:#8f1212;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:10 9;stroke-dashoffset:6;animation:flow 3s linear infinite reverse;}}
-@keyframes flow{{to{{stroke-dashoffset:-76;}}}}
-.sub{{font-size:30px;text-anchor:middle;}}
-.mid{{font-size:34px;}}
-.small{{font-size:17px;fill:#b9b4ad;}}
-.big{{font-size:88px;font-weight:900;}}
-.proj{{font-size:32px;font-weight:700;}}
-.desc{{font-size:19px;fill:#d8d2c9;}}
-.lang{{font-size:18px;fill:#b9b4ad;}}
-.thread{{fill:none;stroke:#e33;stroke-width:6;stroke-linecap:round;stroke-dasharray:13 5;animation:flow 2.4s linear infinite;}}
-</style>
-<rect width="{W}" height="{H}" fill="#0d1117"/>
-<path class="thread" d="M-10,300 C150,330 180,250 300,285"/>
-<g class="yarn">{yarn_path}</g><g class="yarn2">{yarn_path}</g>
-<circle cx="742" cy="150" r="9" fill="#fff"/><circle cx="742" cy="150" r="4" fill="#f4c542"/>
-<text class="sub" x="500" y="400">你好，我是地球观察员。这一页是用一根线织的。</text>
-<path class="thread" d="M830,330 C900,420 850,500 905,560"/>
-<text x="838" y="455" class="mid">别扯。</text>
-<text x="70" y="520" class="mid">一天织一针，折腾越多越亮。</text>
-<text x="70" y="562" class="small">少 → 多&#160;&#160;过去一年 {total} 次&#160;&#160;·&#160;&#160;{today} 织到这里</text>
-<text x="800" y="620" class="big">编年</text>
-{grid}
-{months}
-<path class="thread" d="M70,870 C60,950 180,960 190,1010"/>
-<text x="70" y="1005" class="big">成品</text>
-<text x="300" y="985" class="mid">织完的几样，晾在一根线上。</text>
-<path class="thread" d="M40,1062 C300,1042 700,1042 960,1062"/>
-{cards}
-<path class="thread" d="M40,1245 C300,1270 700,1270 960,1245"/>
-<text class="sub" x="500" y="1335">服务器、AI、开源小工具——线头都在这里。</text>
-<text class="small" x="500" y="1390" text-anchor="middle">github.com/Versior · 2021 入驻 · 21 个仓库</text>
-</svg>'''
-open('profile.svg','w').write(svg)
-print('ok', len(svg))
 
-for _name,_y,_h in [('hero.svg',0,450),('chronicle.svg',450,430),('works.svg',880,380),('footer.svg',1260,240)]:
-    open(_name,'w').write(svg.replace('width="1000" height="1500" viewBox="0 0 1000 1500"',f'width="1000" height="{_h}" viewBox="0 {_y} 1000 {_h}"'))
+def svg(width, height, content):
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
+{STYLE}
+{TWIST}
+{content}
+</svg>
+'''
+
+
+def profile(data, mobile):
+    calendar_y = 508 if mobile else 438
+    works_y = calendar_y + (303 if mobile else 242)
+    end_y = works_y + (105 if mobile else 96)
+    bottom = calendar_y + (188 if mobile else 150)
+    greeting = ('地球观察员用一根线织了这一页。' if mobile else
+                '你好，我是地球观察员。这一页是用一根线织的。')
+    tail = yarn([(906, 244), (864, 269, 875, 306, 829, calendar_y - 86),
+                 (795, calendar_y - 52), (828, calendar_y - 56),
+                 (793, calendar_y - 31), (833, calendar_y - 39),
+                 (793, calendar_y - 13), (833, calendar_y - 22),
+                 (831, calendar_y + 16, 906, calendar_y - 8, 956, calendar_y + 4),
+                 (1008, calendar_y + 15, 979, calendar_y + 37, 943, calendar_y + 34)], .61)
+    total = data['total']['lastYear']
+    date = data['contributions'][-1]['date'].replace('-', '.')
+    stats = f'过去一年 {total} 次' if mobile else f'过去一年 {total} 次贡献  ·  {date}'
+    legend = ''.join(f'<use href="#scarf-stitch" x="{20+i*17}" y="-14" fill="{color}"/>'
+                     for i, color in enumerate(COLORS))
+    thread = yarn([(51, bottom), (28, bottom + 38, 44, works_y - 39, 86, works_y - 35),
+                   (143, works_y - 31, 120, works_y - 9, 125, works_y + 10),
+                   (131, works_y + 34, 156, works_y + 10, 139, works_y + 10),
+                   (123, works_y + 10, 101, works_y + 34, 107, works_y + 16),
+                   (113, works_y - 2, 131, works_y + 27, 126, works_y + 45),
+                   (120, works_y + 66, 113, end_y - 20, 73, end_y - 26),
+                   (27, end_y - 30, 15, end_y - 23, 15, end_y + 3)], .62)
+    return svg(1000, end_y, f'''
+{yarn(SIGNATURE, 1.1)}
+{EARTH}
+<text x="436" y="308" font-size="{42 if mobile else 25}" text-anchor="middle">{greeting}</text>
+<text x="898" y="305" font-size="{38 if mobile else 29}">别扯。</text>
+<text x="30" y="{calendar_y-78}" font-size="{40 if mobile else 28}">一天织一针，折腾越多越亮。</text>
+<g transform="translate(30 {calendar_y-36}) scale({1.9 if mobile else 1})">
+  <text class="muted" font-size="17">少</text>{legend}
+  <text class="muted" x="109" font-size="17">多</text>
+  <text class="muted" x="146" font-size="17">{stats}</text>
+</g>
+<text class="heading" x="836" y="{calendar_y-16}" font-size="77" textLength="143" lengthAdjust="spacingAndGlyphs">扁年</text>
+{tail}
+<g transform="translate(0 {calendar_y})">{scarf(data, mobile)}</g>
+<g transform="translate(686 {calendar_y+24}) scale({1.36 if mobile else 1})">{OBSERVER}</g>
+{thread}
+<text class="heading" x="20" y="{works_y+48}" font-size="79">成</text>
+<text class="heading" x="152" y="{works_y+48}" font-size="79">品</text>
+<text x="253" y="{works_y+37}" font-size="{37 if mobile else 25}">挑一件，拆开看看。</text>
+<text x="962" y="{works_y+37}" text-anchor="end" class="muted" font-size="{33 if mobile else 19}">全部仓库 ↗</text>''')
+
+
+def project(key, title, first, second, mobile):
+    palette, rows = MOTIFS[key]
+    x, y, width = (55, 37, 230) if mobile else (13, 25, 115)
+    # Three separate image links meet on the same clothesline.
+    if key == 'orbit':
+        line = [(15, -3), (15, 28, 80, 10, 177, 15), (251, 19, 311, 14, 347, 14)]
+    elif key == 'boop':
+        line = [(-8, 14), (95, 14, 114, 21, 197, 15), (276, 10, 318, 14, 347, 14)]
+    else:
+        line = [(-8, 14), (105, 14, 189, 20, 285, 14), (338, 10, 352, 52, 313, 71)]
+    if mobile:
+        line = [tuple(n * 1.8 if i % 2 else n for i, n in enumerate(seg)) for seg in line]
+    cells = ''.join(f'<use href="#swatch-stitch" x="{col*17}" y="{row*15}" fill="{palette[letter]}"/>'
+                    for row, letters in enumerate(rows) for col, letter in enumerate(letters))
+    if mobile:
+        label = f'<text x="170" y="301" text-anchor="middle" font-size="44" font-weight="700">{title.split()[-1]}</text>'
+    else:
+        label = f'''<text x="142" y="51" font-size="27" font-weight="700">{title}</text>
+<text x="142" y="85" font-size="19">{first}</text>
+<text x="142" y="111" font-size="19">{second}</text>'''
+    return svg(340, 332 if mobile else 152, f'''
+{STITCH}
+{PEG}
+<defs>
+  <g id="swatch-stitch">
+    <rect width="17" height="15" opacity=".85"/>
+    <use href="#scarf-stitch"/>
+  </g>
+</defs>
+<g transform="translate({x} {y}) scale({width/323:.5f} {width/254:.5f})">
+  <rect x="3" y="1" width="317" height="224" rx="4" fill="{palette['.']}"/>
+  {cells}
+</g>
+{yarn(line, .85 if mobile else .62)}
+<use href="#peg" transform="translate({x+width*.12:.1f} {y-18}) rotate(-3) scale({1.7 if mobile else 1})"/>
+<use href="#peg" transform="translate({x+width*.88:.1f} {y-18}) rotate(3) scale({1.7 if mobile else 1})"/>
+{label}''')
+
+
+def picture(key, link, alt, width):
+    return (f'<a href="{link}"><picture>'
+            f'<source media="(max-width: 1011px)" srcset="{RAW}/{key}-mobile.svg">'
+            f'<img src="{RAW}/{key}.svg" width="{width}" align="top" alt="{alt}">'
+            '</picture></a>')
+
+
+def main():
+    data = json.loads(Path('contrib.json').read_text())
+    if sum(day['count'] for day in data['contributions']) != data['total']['lastYear']:
+        raise ValueError('Contribution counts disagree with the annual total')
+    for mobile in (False, True):
+        suffix = '-mobile.svg' if mobile else '.svg'
+        Path('profile' + suffix).write_text(profile(data, mobile))
+        for key, _, title, first, second in PROJECTS:
+            Path(key + suffix).write_text(project(key, title, first, second, mobile))
+
+    description = (f"Versior · 地球观察员。一天织一针，过去一年 {data['total']['lastYear']} 次贡献。"
+                   '查看全部仓库。')
+    panels = [picture('profile', GITHUB + '?tab=repositories', description, '100%')]
+    for key, repo, title, first, second in PROJECTS:
+        panels.append(picture(key, f'{GITHUB}/{repo}', f'{title} · {first}{second}', '33.33%'))
+    # Whitespace between the three links would wrap the last swatch on GitHub.
+    Path('README.md').write_text('<!-- Generated by build.py -->\n<p align="center">' + ''.join(panels) + '</p>\n')
+
+
+if __name__ == '__main__':
+    main()
